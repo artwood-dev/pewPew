@@ -41,6 +41,8 @@ void InputPolling(Controller* controller, Character* player, float deltaTime) {
 	UpdateLook(player, controller, deltaTime);
 }
 
+float HeightMap(Vector3 position);
+
 int main() {
 	SetConfigFlags(FLAG_MSAA_4X_HINT);
 	InitWindow(1280, 720, "FPS2");
@@ -135,8 +137,8 @@ void UpdateMovement(Character* character, Controller* controller, float deltaTim
 				character->velocity,
 				deltaTime)
 			);
-	if(character->position.y < 0) {
-		character->position.y = 0;
+	if(character->position.y < HeightMap(character->position)) {
+		character->position.y = HeightMap(character->position);
 		character->velocity.y = 0;
 	}
 }
@@ -161,4 +163,17 @@ void UpdateLook(Character* character, Controller* controller, float deltaTime) {
 
 void Jump(Character* player) {
 	player->velocity.y = player->jumpSpeed;
+}
+
+float HeightMap(Vector3 position) {
+	//5m inner-radius, 3m height, 10m outerradius, 25m arena.
+	position.y = 0;
+	float distanceSqr = Vector3DistanceSqr(position, (Vector3){0});
+	if(position.x > 25 || position.z > 25 || position.z < -25 || position.z < -25) { return 10; }
+	else if(distanceSqr <= 25) return 3;
+	else if(distanceSqr > 25 && distanceSqr < 100) {
+		float distance = sqrtf(distanceSqr);
+		return(6 - 0.6*distance);
+	}
+	else return 0;
 }
