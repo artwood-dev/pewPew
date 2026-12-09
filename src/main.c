@@ -2,18 +2,33 @@
 #include <raymath.h>
 
 typedef struct {
+	Vector2 movementInput;
+	Vector2 lookInput;
+} Controller;
+
+typedef struct {
 	Vector3 position;
 	Vector3 lookDirection;
 	float height;
+	Vector3 velocity;
+	float acceleration;
+	float braking;
+	float maxSpeed;
 } Character;
+void UpdateMovement(Character* character, Controller* controller, float deltaTime);
+void UpdateLook(Character* character, Controller* controller, float deltaTime);
 
-void Tick_Camera(Camera3D* cam, Character* player) {
+void TickCamera(Camera3D* cam, Character* player) {
 	cam->position = player->position;
 	cam->position.y += player->height;
 	cam->target = Vector3Add(cam->position, player->lookDirection);
 }
 
-void inputPolling() {}
+void InputPolling(Controller* controller) {
+	controller->movementInput.x = (IsKeyDown(KEY_D) - IsKeyDown(KEY_A));
+	controller->movementInput.y = (IsKeyDown(KEY_W) - IsKeyDown(KEY_S));
+	controller->lookInput = GetMouseDelta();
+}
 
 int main() {
 	SetConfigFlags(FLAG_MSAA_4X_HINT);
@@ -22,6 +37,11 @@ int main() {
 	Character player = {0};
 	player.lookDirection = (Vector3){0, 0, -1};
 	player.height = 1.8;
+	player.acceleration = 50;
+	player.braking = 75;
+	player.maxSpeed = 10;
+
+	Controller playerController = {0};
 
 	Camera3D cam = {0};
 	cam.fovy = 60;
@@ -37,9 +57,13 @@ int main() {
 	floor.materials[0].shader = litShader;
 	floor.materials[0].maps[MATERIAL_MAP_EMISSION].texture = checkerTex;
 
+	DisableCursor();
 	while(!WindowShouldClose()) {
-		inputPolling();
-		Tick_Camera(&cam, &player);
+		float deltaTime = GetFrameTime();
+		InputPolling(&playerController);
+		UpdateMovement(&player, &playerController, deltaTime);
+		UpdateLook(&player, &playerController, deltaTime);
+		TickCamera(&cam, &player);
 
 		BeginDrawing();
 		BeginMode3D(cam);
@@ -57,4 +81,53 @@ int main() {
 	UnloadTexture(checkerTex);
 	CloseWindow();
 	return 0;
+}
+
+void UpdateMovement(Character* character, Controller* controller, float deltaTime) {
+	Vector3 targetVelocity = {0};
+	float acceleration = 0;
+	if(controller->movementInput.x != 0 || controller->movementInput.y != 0) {
+		Vector3 forward = Vector3Normalize((Vector3){
+				character->lookDirection.x,
+				0,
+				character->lookDirection.z
+				});
+
+		Vector3 right = Vector3CrossProduct(forward, (Vector3){0, 1, 0});
+		targetVelocity = Vector3Scale(
+				Vector3Normalize(Vector3Add(
+						Vector3Scale(forward, controller->movementInput.y),
+						Vector3Scale(right, controller->movementInput.x)
+						)), 
+				character->maxSpeed);
+		acceleration = character->acceleration;
+	} else {
+		acceleration = character->braking;
+	}
+	character->velocity = Vector3MoveTowards(
+			character->velocity,
+			targetVelocity,
+			acceleration * deltaTime
+			);
+	character->position = Vector3Add(character->position,
+			Vector3Scale(character->velocity, deltaTime)
+			);
+}
+
+void UpdateLook(Character* character, Controller* controller, float deltaTime) {
+	character->lookDirection = Vector3RotateByAxisAngle(
+			character->lookDirection,
+			(Vector3){0,1,0},
+			-controller->lookInput.x * deltaTime
+			);
+	Vector3 right = Vector3RotateByAxisAngle(
+			character->lookDirection,
+			(Vector3){0, 1, 0},
+			PI/2
+			);
+	character->lookDirection = Vector3RotateByAxisAngle(
+			character->lookDirection,
+			right,
+			controller->lookInput.y * deltaTime
+			);
 }
