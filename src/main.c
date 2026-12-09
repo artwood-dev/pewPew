@@ -1,10 +1,7 @@
 #include <raylib.h>
 #include <raymath.h>
 
-typedef struct {
-	Vector2 movementInput;
-	Vector2 lookInput;
-} Controller;
+#define GRAVITY 9.81
 
 typedef struct {
 	Vector3 position;
@@ -14,9 +11,18 @@ typedef struct {
 	float acceleration;
 	float braking;
 	float maxSpeed;
+	float jumpSpeed;
 } Character;
+
+typedef struct {
+	Vector2 movementInput;
+	Vector2 lookInput;
+	void (*jump)(Character* player);
+} Controller;
+
 void UpdateMovement(Character* character, Controller* controller, float deltaTime);
 void UpdateLook(Character* character, Controller* controller, float deltaTime);
+void Jump(Character* player);
 
 void TickCamera(Camera3D* cam, Character* player) {
 	cam->position = player->position;
@@ -24,10 +30,15 @@ void TickCamera(Camera3D* cam, Character* player) {
 	cam->target = Vector3Add(cam->position, player->lookDirection);
 }
 
-void InputPolling(Controller* controller) {
+void InputPolling(Controller* controller, Character* player, float deltaTime) {
 	controller->movementInput.x = (IsKeyDown(KEY_D) - IsKeyDown(KEY_A));
 	controller->movementInput.y = (IsKeyDown(KEY_W) - IsKeyDown(KEY_S));
 	controller->lookInput = GetMouseDelta();
+
+	if(IsKeyPressed(KEY_SPACE)) { controller->jump(player); }
+
+	UpdateMovement(player, controller, deltaTime);
+	UpdateLook(player, controller, deltaTime);
 }
 
 int main() {
@@ -40,8 +51,10 @@ int main() {
 	player.acceleration = 50;
 	player.braking = 75;
 	player.maxSpeed = 10;
+	player.jumpSpeed = 4.5;
 
 	Controller playerController = {0};
+	playerController.jump = Jump;
 
 	Camera3D cam = {0};
 	cam.fovy = 60;
@@ -60,9 +73,7 @@ int main() {
 	DisableCursor();
 	while(!WindowShouldClose()) {
 		float deltaTime = GetFrameTime();
-		InputPolling(&playerController);
-		UpdateMovement(&player, &playerController, deltaTime);
-		UpdateLook(&player, &playerController, deltaTime);
+		InputPolling(&playerController, &player, deltaTime);
 		TickCamera(&cam, &player);
 
 		BeginDrawing();
@@ -93,25 +104,41 @@ void UpdateMovement(Character* character, Controller* controller, float deltaTim
 				character->lookDirection.z
 				});
 
-		Vector3 right = Vector3CrossProduct(forward, (Vector3){0, 1, 0});
+		Vector3 right = Vector3CrossProduct(forward,
+				(Vector3){0, 1, 0});
 		targetVelocity = Vector3Scale(
 				Vector3Normalize(Vector3Add(
-						Vector3Scale(forward, controller->movementInput.y),
-						Vector3Scale(right, controller->movementInput.x)
+						Vector3Scale(forward,
+							controller->movementInput.y),
+						Vector3Scale(right,
+							controller->movementInput.x)
 						)), 
-				character->maxSpeed);
+				character->maxSpeed
+				);
 		acceleration = character->acceleration;
 	} else {
 		acceleration = character->braking;
 	}
+
+	float verticalVel = character->velocity.y;
+	verticalVel -= GRAVITY * deltaTime;
+
 	character->velocity = Vector3MoveTowards(
 			character->velocity,
 			targetVelocity,
 			acceleration * deltaTime
 			);
-	character->position = Vector3Add(character->position,
-			Vector3Scale(character->velocity, deltaTime)
+	character->velocity.y = verticalVel;
+	character->position = Vector3Add(
+			character->position,
+			Vector3Scale(
+				character->velocity,
+				deltaTime)
 			);
+	if(character->position.y < 0) {
+		character->position.y = 0;
+		character->velocity.y = 0;
+	}
 }
 
 void UpdateLook(Character* character, Controller* controller, float deltaTime) {
@@ -130,4 +157,8 @@ void UpdateLook(Character* character, Controller* controller, float deltaTime) {
 			right,
 			controller->lookInput.y * deltaTime
 			);
+}
+
+void Jump(Character* player) {
+	player->velocity.y = player->jumpSpeed;
 }
