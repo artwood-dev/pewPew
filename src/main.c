@@ -32,6 +32,7 @@ typedef struct {
 	Vector3 gunPosition;
 	Matrix gunTransform;
 	bool jumpPad;
+	float enemyAltitude;
 
 	Camera3D* mainCam;
 	Camera3D camValues;
@@ -60,6 +61,11 @@ void TickCamera(Camera3D* cam, Character* player, EventHandler* events) {
 		cam->target = Vector3Add(cam->position, player->lookDirection);
 	}
 }
+
+typedef struct {
+	Vector3 position;
+	Vector3 up;
+} Enemy;
 
 int main() {
 	SetConfigFlags(FLAG_MSAA_4X_HINT);
@@ -97,6 +103,8 @@ int main() {
 
 	Model gun = LoadModel("assets/models/gun.glb");
 
+	Model enemy = LoadModel("assets/models/enemy.glb");
+
 	EventHandler events = {0};
 	events.mainCam = &cam;
 	events.jumpPad = false;
@@ -105,6 +113,16 @@ int main() {
 	events.doorPositions[2] = (Vector3){1, 2, -15.7};
 	events.doorPositions[3] = (Vector3){1, 2, -11.3};
 	events.gunPosition = (Vector3){-17, -1, -6};
+	events.enemyAltitude = -2;
+
+	Enemy enemies[6] = {
+		{(Vector3){20, 2, 5},(Vector3){0,1,0}},
+		{(Vector3){-20, 2, 22},(Vector3){0,1,0}},
+		{(Vector3){22, 3, 12.5},(Vector3){0,1,0}},
+		{(Vector3){-22, 3, 15.5},(Vector3){0,1,0}},
+		{(Vector3){-20, 0, -20},(Vector3){0,1,0}},
+		{(Vector3){20, 0, -8},(Vector3){0,1,0}}
+	};
 
 	DisableCursor();
 	while(!WindowShouldClose()) {
@@ -134,6 +152,17 @@ int main() {
 			gun.transform = events.gunTransform;
 			DrawModel(gun, (Vector3){0}, 1, WHITE);
 
+			for(int i=0; i<6; i++) {
+				DrawModel(
+						enemy,
+						Vector3Add(
+							enemies[i].position,
+							(Vector3){0, events.enemyAltitude, 0}
+							), 
+						1, PINK
+						);
+			}
+
 		EndMode3D();
 		DrawFPS(10, 10);
 		EndDrawing();
@@ -142,6 +171,7 @@ int main() {
 	UnloadModel(level);
 	UnloadModel(door);
 	UnloadModel(gun);
+	UnloadModel(enemy);
 	UnloadShader(litShader);
 	UnloadTexture(checkerTex);
 	CloseWindow();
@@ -540,6 +570,8 @@ void HandleEvents(EventHandler* events, Character* player, float deltaTime) {
 					!(events->running)
 					) {
 				events->eventIndex = 4; 
+				events->running = true;
+				events->eventParameter = 0;
 			}
 			break;
 		case 4:
@@ -561,6 +593,17 @@ void HandleEvents(EventHandler* events, Character* player, float deltaTime) {
 			Matrix finalRot  = MatrixMultiply(modelAlign, basisRot);
 			Matrix trans = MatrixTranslate(events->gunPosition.x, events->gunPosition.y, events->gunPosition.z);
 			events->gunTransform = MatrixMultiply(MatrixMultiply(modelAlign, basisRot), trans);
+
+			if(events->running) {
+				if(events->eventParameter <= 1) {
+					events->eventParameter+=deltaTime;
+					events->enemyAltitude = 2*events->eventParameter - 2;
+				}
+				if(events->eventParameter > 1) {
+					events->enemyAltitude = 0;
+					events->running = false;
+				}
+			}
 			break;
 	}
 
