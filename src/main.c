@@ -127,6 +127,7 @@ int main() {
 					(Vector3){0,1,0}, 90, (Vector3){1,1,1}, WHITE);
 
 		EndMode3D();
+		DrawFPS(10, 10);
 		EndDrawing();
 	}
 

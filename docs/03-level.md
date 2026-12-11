@@ -115,3 +115,53 @@ void levelSlopeX(Character* player, Vector3 start, Vector3 end, float tolerance)
 4: Done
     3->4: Gun Appearing
 ```
+```c
+typedef struct {
+	int eventIndex;
+	float eventParameter;
+	bool running;
+	Vector3 doorPositions[4];
+	bool jumpPad;
+
+	Camera3D* mainCam;
+	Camera3D camValues;
+} EventHandler;
+void HandleEvents(EventHandler* events, Character* player, float deltaTime);
+```
+The `HandleEvents` function checks the eventIndex to check what player actions completes the said event and increments the eventIndex. For example, a pressure plate opens a door.
+```c
+void HandleEvents(EventHandler* events, Character* player, float deltaTime) {
+	switch(events->eventIndex) {
+		case 0:
+			if(
+					player->position.x > 13 &&
+					player->position.x < 14 &&
+					player->position.z < 2 &&
+					player->position.z > 1 &&
+					player->position.y == 0 &&
+					!(events->running)
+					) { events->running = true; }
+			if(events->running && events->eventParameter < 1) {
+				events->eventParameter += deltaTime;
+				//Doors Opening
+				events->doorPositions[0] = Vector3Lerp(
+						(Vector3){15.7, 2, -1},
+						(Vector3){19, 2, -1},
+						events->eventParameter);
+				events->doorPositions[1] = Vector3Lerp(
+						(Vector3){11.3, 2, -1},
+						(Vector3){8, 2, -1},
+						events->eventParameter);
+			}
+			if(events->running && events->eventParameter >= 1) {
+				events->doorPositions[0] = (Vector3){19, 2, -1};
+				events->doorPositions[1] = (Vector3){8, 2, -1};
+				events->eventIndex = 1;
+				events->running = false;
+				events->eventParameter = 0;
+			}
+			break;
+        case 1:
+        case 2:
+        ...
+```
