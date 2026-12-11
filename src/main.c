@@ -29,6 +29,8 @@ typedef struct {
 	float eventParameter;
 	bool running;
 	Vector3 doorPositions[4];
+	Vector3 gunPosition;
+	Matrix gunTransform;
 	bool jumpPad;
 
 	Camera3D* mainCam;
@@ -93,6 +95,8 @@ int main() {
 	Model pressurePlate = LoadModelFromMesh(GenMeshCube(1, 0.1, 1));
 	Model jumpPad = LoadModelFromMesh(GenMeshCube(1, 0.1, 1));
 
+	Model gun = LoadModel("assets/models/gun.glb");
+
 	EventHandler events = {0};
 	events.mainCam = &cam;
 	events.jumpPad = false;
@@ -100,6 +104,7 @@ int main() {
 	events.doorPositions[1] = (Vector3){11.3, 2, -1};
 	events.doorPositions[2] = (Vector3){1, 2, -15.7};
 	events.doorPositions[3] = (Vector3){1, 2, -11.3};
+	events.gunPosition = (Vector3){-17, -1, -6};
 
 	DisableCursor();
 	while(!WindowShouldClose()) {
@@ -114,17 +119,20 @@ int main() {
 			ClearBackground(BLACK);
 
 			DrawModel(level, (Vector3){0}, 1, WHITE);
-			DrawModel(pressurePlate, (Vector3){13.5, 0, 1.5}, 1, WHITE);
-			DrawModel(pressurePlate, (Vector3){10.5, 0, -14}, 1, WHITE);
-			DrawModel(pressurePlate, (Vector3){14, 17, -14}, 1, WHITE);
-			DrawModel(jumpPad, (Vector3){17.5, 0, -14}, 1, BLUE);
+			DrawModel(pressurePlate, (Vector3){13.5, 0, 1.5}, 1, GRAY);
+			DrawModel(pressurePlate, (Vector3){10.5, 0, -14}, 1, GRAY);
+			DrawModel(pressurePlate, (Vector3){14, 17, -14}, 1, GRAY);
+			DrawModel(jumpPad, (Vector3){17.5, 0, -14}, 1, WHITE);
 
-			DrawModel(door, events.doorPositions[0], 1, WHITE);
-			DrawModel(door, events.doorPositions[1], 1, WHITE);
+			DrawModel(door, events.doorPositions[0], 1, RED);
+			DrawModel(door, events.doorPositions[1], 1, RED);
 			DrawModelEx(door, events.doorPositions[2], 
-					(Vector3){0,1,0}, 90, (Vector3){1,1,1}, WHITE);
+					(Vector3){0,1,0}, 90, (Vector3){1,1,1}, RED);
 			DrawModelEx(door, events.doorPositions[3], 
-					(Vector3){0,1,0}, 90, (Vector3){1,1,1}, WHITE);
+					(Vector3){0,1,0}, 90, (Vector3){1,1,1}, RED);
+
+			gun.transform = events.gunTransform;
+			DrawModel(gun, (Vector3){0}, 1, WHITE);
 
 		EndMode3D();
 		DrawFPS(10, 10);
@@ -132,6 +140,8 @@ int main() {
 	}
 
 	UnloadModel(level);
+	UnloadModel(door);
+	UnloadModel(gun);
 	UnloadShader(litShader);
 	UnloadTexture(checkerTex);
 	CloseWindow();
@@ -219,7 +229,7 @@ void UpdateMovement(Character* character, Controller* controller, EventHandler* 
 	levelWall(character, MINUS_Z, 0.1, (Vector3){6.3125, 2.5, -2}, (Vector2){8.625, 5});
 	levelWall(character, PLUS_X, 0.1, (Vector3){10.625, 2.5, -1}, (Vector2){2, 5});
 	levelWall(character, MINUS_X, 0.1, (Vector3){16.375, 2.5, -1}, (Vector2){2, 5});
-	levelWall(character, MINUS_X, 0.1, (Vector3){0, 2.5, -6.3125}, (Vector2){10.625, 5});
+	levelWall(character, MINUS_X, 0.1, (Vector3){0, 2.5, -5.3125}, (Vector2){10.625, 5});
 	levelWall(character, MINUS_X, 0.1, (Vector3){0, 2.5, -20.6875}, (Vector2){8.625, 5});
 	levelWall(character, PLUS_X, 0.1, (Vector3){2, 2.5, -20.6875}, (Vector2){8.625, 5});
 	levelWall(character, PLUS_X, 0.1, (Vector3){2, 2.5, -6.3125}, (Vector2){8.625, 5});
@@ -487,23 +497,29 @@ void HandleEvents(EventHandler* events, Character* player, float deltaTime) {
 					float t = Remap(events->eventParameter, 0.4, 0.6, 0, 1);
 					events->mainCam->position = 
 						Vector3Lerp((Vector3){4, 2, -13.5},
-								(Vector3){-13, 4, -5},
+								(Vector3){-13, 1, -5},
 							   t);
 					events->mainCam->target = 
 						Vector3Lerp((Vector3){3, 2, -13.5},
-								(Vector3){-14, 4, -5},
+								(Vector3){-14, 1, -5},
 							   t);
 				}
 				else if(events->eventParameter < 0.8) {		//Next 0.4 seconds, Gun Appear
+					float t = Remap(events->eventParameter, 0.6, 0.8, 0, 1);
+					events->gunPosition = Vector3Lerp((Vector3){-17, -1, -6},
+							(Vector3){-17, 1, -6}, t);
+					events->gunTransform = MatrixTranslate(events->gunPosition.x,
+							events->gunPosition.y,
+							events->gunPosition.z);
 				}
 				else {					//Camera back
 					float t = Remap(events->eventParameter, 0, 0.8, 0, 1);
 					events->mainCam->position = 
-						Vector3Lerp((Vector3){-13, 4, -5},
+						Vector3Lerp((Vector3){-13, 1, -5},
 								events->camValues.position,
 							   t);
 					events->mainCam->target = 
-						Vector3Lerp((Vector3){-14, 4, -5},
+						Vector3Lerp((Vector3){-14, 1, -5},
 								events->camValues.target,
 							   t);
 				}
@@ -524,11 +540,27 @@ void HandleEvents(EventHandler* events, Character* player, float deltaTime) {
 					!(events->running)
 					) {
 				events->eventIndex = 4; 
-				//GunEquip and Enemies Appear
 			}
 			break;
 		case 4:
-			//Done
+			//GunEquip and Enemies Appear
+			Vector3 forward = Vector3Normalize(player->lookDirection);
+			Vector3 right   = Vector3Normalize(Vector3CrossProduct(forward, (Vector3){ 0, 1, 0 }));
+			Vector3 up      = Vector3CrossProduct(right, forward);
+			events->gunPosition = Vector3Add(player->position, (Vector3){ 0, player->height, 0 });
+			events->gunPosition = Vector3Add(events->gunPosition, Vector3Scale(forward, 0.3f));
+			events->gunPosition = Vector3Add(events->gunPosition, Vector3Scale(right, 0.1f));
+			events->gunPosition = Vector3Add(events->gunPosition, Vector3Scale(up, -0.1f));
+			Matrix basisRot = {
+				right.x,    up.x,   -forward.x,  0.0f,
+				right.y,    up.y,   -forward.y,  0.0f,
+				right.z,    up.z,   -forward.z,  0.0f,
+				0.0f,       0.0f,    0.0f,       1.0f
+			};
+			Matrix modelAlign = MatrixRotateY(PI);
+			Matrix finalRot  = MatrixMultiply(modelAlign, basisRot);
+			Matrix trans = MatrixTranslate(events->gunPosition.x, events->gunPosition.y, events->gunPosition.z);
+			events->gunTransform = MatrixMultiply(MatrixMultiply(modelAlign, basisRot), trans);
 			break;
 	}
 
