@@ -21,25 +21,42 @@ typedef struct {
 	void (*jump)(Character* player);
 } Controller;
 
-void UpdateMovement(Character* character, Controller* controller, float deltaTime);
 void UpdateLook(Character* character, Controller* controller, float deltaTime);
 void Jump(Character* player);
 
-void TickCamera(Camera3D* cam, Character* player) {
-	cam->position = player->position;
-	cam->position.y += player->height;
-	cam->target = Vector3Add(cam->position, player->lookDirection);
+typedef struct {
+	int eventIndex;
+	float eventParameter;
+	bool running;
+	Vector3 doorPositions[4];
+	bool jumpPad;
+
+	Camera3D* mainCam;
+	Camera3D camValues;
+} EventHandler;
+void HandleEvents(EventHandler* events, Character* player, float deltaTime);
+
+void UpdateMovement(Character* character, Controller* controller, EventHandler* events, float deltaTime);
+
+void InputPolling(Controller* controller, Character* player, EventHandler* events, float deltaTime) {
+	if(events->eventIndex != 2 || !events->running) {
+		controller->movementInput.x = (IsKeyDown(KEY_D) - IsKeyDown(KEY_A));
+		controller->movementInput.y = (IsKeyDown(KEY_W) - IsKeyDown(KEY_S));
+		controller->lookInput = GetMouseDelta();
+
+		if(IsKeyPressed(KEY_SPACE)) { controller->jump(player); }
+
+		UpdateMovement(player, controller, events, deltaTime);
+		UpdateLook(player, controller, deltaTime);
+	}
 }
 
-void InputPolling(Controller* controller, Character* player, float deltaTime) {
-	controller->movementInput.x = (IsKeyDown(KEY_D) - IsKeyDown(KEY_A));
-	controller->movementInput.y = (IsKeyDown(KEY_W) - IsKeyDown(KEY_S));
-	controller->lookInput = GetMouseDelta();
-
-	if(IsKeyPressed(KEY_SPACE)) { controller->jump(player); }
-
-	UpdateMovement(player, controller, deltaTime);
-	UpdateLook(player, controller, deltaTime);
+void TickCamera(Camera3D* cam, Character* player, EventHandler* events) {
+	if(events->eventIndex != 2 || !events->running) {
+		cam->position = player->position;
+		cam->position.y += player->height;
+		cam->target = Vector3Add(cam->position, player->lookDirection);
+	}
 }
 
 int main() {
@@ -72,12 +89,24 @@ int main() {
 	Model level = LoadModel("assets/models/level_001.glb");
 	level.materials[0].shader = litShader;
 	level.materials[0].maps[MATERIAL_MAP_EMISSION].texture = checkerTex;
+	Model door = LoadModelFromMesh(GenMeshCube(4, 4, 1));
+	Model pressurePlate = LoadModelFromMesh(GenMeshCube(1, 0.1, 1));
+	Model jumpPad = LoadModelFromMesh(GenMeshCube(1, 0.1, 1));
+
+	EventHandler events = {0};
+	events.mainCam = &cam;
+	events.jumpPad = false;
+	events.doorPositions[0] = (Vector3){15.7, 2, -1};
+	events.doorPositions[1] = (Vector3){11.3, 2, -1};
+	events.doorPositions[2] = (Vector3){1, 2, -15.7};
+	events.doorPositions[3] = (Vector3){1, 2, -11.3};
 
 	DisableCursor();
 	while(!WindowShouldClose()) {
 		float deltaTime = GetFrameTime();
-		InputPolling(&playerController, &player, deltaTime);
-		TickCamera(&cam, &player);
+		InputPolling(&playerController, &player, &events, deltaTime);
+		HandleEvents(&events, &player, deltaTime);
+		TickCamera(&cam, &player, &events);
 
 		BeginDrawing();
 		BeginMode3D(cam);
@@ -85,6 +114,17 @@ int main() {
 			ClearBackground(BLACK);
 
 			DrawModel(level, (Vector3){0}, 1, WHITE);
+			DrawModel(pressurePlate, (Vector3){13.5, 0, 1.5}, 1, WHITE);
+			DrawModel(pressurePlate, (Vector3){10.5, 0, -14}, 1, WHITE);
+			DrawModel(pressurePlate, (Vector3){14, 17, -14}, 1, WHITE);
+			DrawModel(jumpPad, (Vector3){17.5, 0, -14}, 1, BLUE);
+
+			DrawModel(door, events.doorPositions[0], 1, WHITE);
+			DrawModel(door, events.doorPositions[1], 1, WHITE);
+			DrawModelEx(door, events.doorPositions[2], 
+					(Vector3){0,1,0}, 90, (Vector3){1,1,1}, WHITE);
+			DrawModelEx(door, events.doorPositions[3], 
+					(Vector3){0,1,0}, 90, (Vector3){1,1,1}, WHITE);
 
 		EndMode3D();
 		EndDrawing();
@@ -107,7 +147,7 @@ typedef enum {
 void levelWall(Character* player, WallNormal normal, float tolerance, Vector3 center, Vector2 dimensions);
 void levelSlopeX(Character* player, Vector3 start, Vector3 end, float tolerance);
 void levelCylinder(Character* player, Vector3 position, float radius, float height, float tolerance);
-void UpdateMovement(Character* character, Controller* controller, float deltaTime) {
+void UpdateMovement(Character* character, Controller* controller, EventHandler* events, float deltaTime) {
 	Vector3 targetVelocity = {0};
 	float acceleration = 0;
 	if(controller->movementInput.x != 0 || controller->movementInput.y != 0) {
@@ -182,8 +222,28 @@ void UpdateMovement(Character* character, Controller* controller, float deltaTim
 	levelWall(character, MINUS_X, 0.1, (Vector3){0, 2.5, -20.6875}, (Vector2){8.625, 5});
 	levelWall(character, PLUS_X, 0.1, (Vector3){2, 2.5, -20.6875}, (Vector2){8.625, 5});
 	levelWall(character, PLUS_X, 0.1, (Vector3){2, 2.5, -6.3125}, (Vector2){8.625, 5});
-	levelWall(character, PLUS_Z, 0.1, (Vector3){1, 2.5, -16.375}, (Vector2){8.625, 5});
-	levelWall(character, MINUS_Z, 0.1, (Vector3){1, 2.5, -10.625}, (Vector2){8.625, 5});
+	levelWall(character, PLUS_Z, 0.1, (Vector3){1, 2.5, -16.375}, (Vector2){2, 5});
+	levelWall(character, MINUS_Z, 0.1, (Vector3){1, 2.5, -10.625}, (Vector2){2, 5});
+
+	//Doors
+	levelWall(character, PLUS_Z, 0.1,
+			Vector3Add(events->doorPositions[0], (Vector3){0,0,0.5}),
+			(Vector2){4, 4});
+	levelWall(character, PLUS_Z, 0.1,
+			Vector3Add(events->doorPositions[1], (Vector3){0,0,0.5}),
+			(Vector2){4, 4});
+	levelWall(character, PLUS_X, 0.1,
+			Vector3Add(events->doorPositions[2], (Vector3){0.5,0,0}),
+			(Vector2){4, 4});
+	levelWall(character, PLUS_X, 0.1,
+			Vector3Add(events->doorPositions[3], (Vector3){0.5,0,0}),
+			(Vector2){4, 4});
+	levelWall(character, MINUS_X, 0.1,
+			Vector3Add(events->doorPositions[2], (Vector3){-0.5,0,0}),
+			(Vector2){4, 4});
+	levelWall(character, MINUS_X, 0.1,
+			Vector3Add(events->doorPositions[3], (Vector3){-0.5,0,0}),
+			(Vector2){4, 4});
 }
 
 void UpdateLook(Character* character, Controller* controller, float deltaTime) {
@@ -330,5 +390,153 @@ void levelCylinder(Character* player, Vector3 position, float radius, float heig
 				player->velocity = Vector3Subtract(player->velocity, velNorm);
 			}
 		}
+	}
+}
+
+void HandleEvents(EventHandler* events, Character* player, float deltaTime) {
+	//events->eventIndex;		int
+	//events->eventParameter;	float
+	//events->running;		bool
+	switch(events->eventIndex) {
+		case 0:
+			if(
+					player->position.x > 13 &&
+					player->position.x < 14 &&
+					player->position.z < 2 &&
+					player->position.z > 1 &&
+					player->position.y == 0 &&
+					!(events->running)
+					) { events->running = true; }
+			if(events->running && events->eventParameter < 1) {
+				events->eventParameter += deltaTime;
+				//Doors Opening
+				events->doorPositions[0] = Vector3Lerp(
+						(Vector3){15.7, 2, -1},
+						(Vector3){19, 2, -1},
+						events->eventParameter);
+				events->doorPositions[1] = Vector3Lerp(
+						(Vector3){11.3, 2, -1},
+						(Vector3){8, 2, -1},
+						events->eventParameter);
+			}
+			if(events->running && events->eventParameter >= 1) {
+				events->doorPositions[0] = (Vector3){19, 2, -1};
+				events->doorPositions[1] = (Vector3){8, 2, -1};
+				events->eventIndex = 1;
+				events->running = false;
+				events->eventParameter = 0;
+			}
+			break;
+		case 1:
+			if(
+					player->position.x > 10 &&
+					player->position.x < 11 &&
+					player->position.z < -13.5 &&
+					player->position.z > -14.5 &&
+					player->position.y == 0 &&
+					!(events->running)
+					) { events->running = true; }
+			if(events->running && events->eventParameter < 1) {
+				events->eventParameter += deltaTime;
+				//JumpPad Activating
+			}
+			if(events->running && events->eventParameter>=1) {
+				events->eventIndex = 2;
+				events->running = false;
+				events->eventParameter = 0;
+				events->jumpPad = true;
+			}
+			break;
+		case 2:
+			if(
+					player->position.x > 13.5 &&
+					player->position.x < 14.5 &&
+					player->position.z < -13.5 &&
+					player->position.z > -14.5 &&
+					player->position.y == 17 &&
+					!(events->running)
+					) { 
+				events->running = true; 
+				events->camValues = *events->mainCam;
+			}
+			if(events->running && events->eventParameter < 1) {
+				events->eventParameter += deltaTime * 0.5;	//Last 2 seconds
+				if(events->eventParameter<0.2) {		//First 0.4 seconds, Camera
+					float t = Remap(events->eventParameter, 0, 0.2, 0, 1);
+					events->mainCam->position = 
+						Vector3Lerp(events->camValues.position,
+								(Vector3){4, 2, -13.5},
+							   t);
+					events->mainCam->target = 
+						Vector3Lerp(events->camValues.target,
+								(Vector3){3, 2, -13.5},
+							   t);
+				}
+				else if(events->eventParameter < 0.4) {		//Next 0.4 seconds, Doors
+					events->doorPositions[2] = Vector3Lerp(
+							(Vector3){1, 2, -15.7},
+							(Vector3){1, 2, -22.5},
+							events->eventParameter);
+					events->doorPositions[3] = Vector3Lerp(
+							(Vector3){1, 2, -11.3},
+							(Vector3){1, 2, -4.5},
+							events->eventParameter);
+				}
+				else if(events->eventParameter < 0.6) {		//Next 0.4 seconds, Camera
+					float t = Remap(events->eventParameter, 0.4, 0.6, 0, 1);
+					events->mainCam->position = 
+						Vector3Lerp((Vector3){4, 2, -13.5},
+								(Vector3){-13, 4, -5},
+							   t);
+					events->mainCam->target = 
+						Vector3Lerp((Vector3){3, 2, -13.5},
+								(Vector3){-14, 4, -5},
+							   t);
+				}
+				else if(events->eventParameter < 0.8) {		//Next 0.4 seconds, Gun Appear
+				}
+				else {					//Camera back
+					float t = Remap(events->eventParameter, 0, 0.8, 0, 1);
+					events->mainCam->position = 
+						Vector3Lerp((Vector3){-13, 4, -5},
+								events->camValues.position,
+							   t);
+					events->mainCam->target = 
+						Vector3Lerp((Vector3){-14, 4, -5},
+								events->camValues.target,
+							   t);
+				}
+			}
+			if(events->running && events->eventParameter>=1) {
+				events->eventIndex = 3;
+				events->running = false;
+				events->eventParameter = 0;
+			}
+			break;
+		case 3:
+			if(
+					player->position.x > -17.5 &&
+					player->position.x < -16.5 &&
+					player->position.z < -5.5 &&
+					player->position.z > -6.5 &&
+					player->position.y == 0 &&
+					!(events->running)
+					) {
+				events->eventIndex = 4; 
+				//GunEquip and Enemies Appear
+			}
+			break;
+		case 4:
+			//Done
+			break;
+	}
+
+	if(events->jumpPad &&
+			player->position.x > 17 &&
+			player->position.x < 18 &&
+			player->position.z > -14.5 &&
+			player->position.z < -13.5 &&
+			player->position.y == 0) {
+		player->velocity.y = 20;
 	}
 }
