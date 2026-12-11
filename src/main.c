@@ -67,6 +67,14 @@ typedef struct {
 	Vector3 up;
 } Enemy;
 
+typedef struct {
+	bool hit;
+	Vector3 position;
+	Vector3 normal;
+} Raycast;
+Raycast RaycastSphere(Vector3 origin, Vector3 direction, Vector3 center, float radius);
+Raycast RaycastCapsule(Vector3 origin, Vector3 direction, Vector3 A, Vector3 B, float radius);
+
 int main() {
 	SetConfigFlags(FLAG_MSAA_4X_HINT);
 	InitWindow(1280, 720, "FPS2");
@@ -615,4 +623,112 @@ void HandleEvents(EventHandler* events, Character* player, float deltaTime) {
 			player->position.y == 0) {
 		player->velocity.y = 20;
 	}
+}
+
+Raycast RaycastSphere(Vector3 origin, Vector3 direction, Vector3 center, float radius) {
+	Raycast result = {0};
+
+	Vector3 V = Vector3Subtract(center, origin);
+	float t = Vector3DotProduct(V, direction) /
+		Vector3LengthSqr(direction);
+
+	t = fmaxf(0, t);
+
+	Vector3 Q = Vector3Add(origin, Vector3Scale(direction, t));
+
+	if (Vector3DistanceSqr(Q, center) <= radius * radius) {
+		result.hit = true;
+
+		// Distance from closest point to sphere surface
+		float offset = sqrtf(radius * radius -
+				Vector3DistanceSqr(Q, center));
+
+		// Find actual intersection
+		result.position = Vector3Add(Q,
+				Vector3Scale(Vector3Normalize(direction), -offset));
+
+		// Surface normal
+		result.normal = Vector3Normalize(
+				Vector3Subtract(result.position, center)
+				);
+	}
+
+	return result;
+}
+
+Raycast RaycastCapsule(Vector3 origin, Vector3 direction,
+		Vector3 A, Vector3 B, float radius) {
+	Raycast result = {0};
+
+	Vector3 ba = Vector3Subtract(B, A);
+	Vector3 oa = Vector3Subtract(origin, A);
+
+	float baba = Vector3DotProduct(ba, ba);
+	float bard = Vector3DotProduct(ba, direction);
+	float baoa = Vector3DotProduct(ba, oa);
+	float rdoa = Vector3DotProduct(direction, oa);
+	float oaoa = Vector3DotProduct(oa, oa);
+
+	float dd = Vector3DotProduct(direction, direction);
+
+	float a = baba * dd - bard * bard;
+	float b = baba * rdoa - baoa * bard;
+	float c = baba * oaoa - baoa * baoa - radius * radius * baba;
+
+	float h = b * b - a * c;
+
+	float t = INFINITY;
+
+	// Cylinder intersection
+	if (h >= 0 && fabsf(a) > 1e-6f) {
+		float candidate = (-b - sqrtf(h)) / a;
+		float y = baoa + candidate * bard;
+
+		if (candidate >= 0 && y >= 0 && y <= baba)
+			t = candidate;
+	}
+
+	// Sphere cap A
+	Raycast capA = RaycastSphere(origin, direction, A, radius);
+
+	if (capA.hit) {
+		float candidate = Vector3Distance(origin, capA.position) /
+			Vector3Length(direction);
+
+		if (Vector3DotProduct(
+					Vector3Subtract(capA.position, A), ba) <= 0)
+			t = fminf(t, candidate);
+	}
+
+	// Sphere cap B
+	Raycast capB = RaycastSphere(origin, direction, B, radius);
+
+	if (capB.hit) {
+		float candidate = Vector3Distance(origin, capB.position) /
+			Vector3Length(direction);
+
+		if (Vector3DotProduct(
+					Vector3Subtract(capB.position, B), ba) >= 0)
+			t = fminf(t, candidate);
+	}
+
+	if (isfinite(t)) {
+		result.hit = true;
+		result.position = Vector3Add(origin,
+				Vector3Scale(direction, t));
+
+		Vector3 closest = Vector3Add(A,
+				Vector3Scale(ba,
+					fmaxf(0, fminf(1,
+							Vector3DotProduct(
+								Vector3Subtract(result.position, A), ba) / baba
+						      ))
+					));
+
+		result.normal = Vector3Normalize(
+				Vector3Subtract(result.position, closest)
+				);
+	}
+
+	return result;
 }
