@@ -1,6 +1,8 @@
 #version 330
 
 in vec3 fragPosition;
+in vec2 uvCoord;
+in vec3 fragNormal;
 
 struct Enemy {
 	vec3 position;
@@ -12,7 +14,7 @@ uniform vec3 sun;
 
 out vec4 finalColor;
 
-const float SHADOW_EPS = 0.1;
+const float SHADOW_EPS = 0.15;
 
 bool ShadowCasterPlaneX(vec3 center, vec2 dimensions) {
 	float t = (center.x - fragPosition.x) / sun.x;
@@ -139,7 +141,7 @@ bool ShadowCasterTriangle(vec3 position, float height, float len) {
 }
 
 void main() {
-	vec3 col = vec3(5,5,5);
+	float col = 5;
 	//vec3 col = fragPosition;
 	bool shadow = false;
 	if(ShadowCasterPlaneX(vec3(25, 2.5, 0), vec2(50, 5))) shadow = true;
@@ -165,7 +167,8 @@ void main() {
 		}
 	}
 
-	if(shadow) col *= 0.1;
+	col = max(dot(fragNormal, sun), 0);
+	if(shadow) col = 0;
 	col = col / (col + 1.0);
-	finalColor = vec4(col, 1.0);
+	finalColor = vec4(col, col, col,1);
 }

@@ -123,9 +123,9 @@ int main() {
 	cam.projection = CAMERA_PERSPECTIVE;
 
 	//Texture2D checkerTex =  LoadTexture("assets/textures/checker.png");
-	Shader litShader = LoadShader("assets/shaders/shadow.vs.glsl",
-			"assets/shaders/shadow.fs.glsl");
-	Vector3 sun = (Vector3){1, 1, -1};
+	Shader litShader = LoadShader("assets/shaders/lambert.vs.glsl",
+			"assets/shaders/lambert.fs.glsl");
+	Vector3 sun = (Vector3){0.6124f, 0.5000f, -0.6124f};
 	SetShaderValue(litShader,GetShaderLocation(litShader, "sun"), &sun, SHADER_UNIFORM_VEC3);
 	//litShader.locs[SHADER_LOC_MAP_EMISSION] = GetShaderLocation(litShader, "emitMap");
 
@@ -191,7 +191,7 @@ int main() {
 
 			ClearBackground(BLACK);
 
-			DrawModel(level, (Vector3){0}, 1, WHITE);
+			DrawModel(level, (Vector3){0}, 1, RED);
 			DrawModel(pressurePlate, (Vector3){13.5, 0, 1.5}, 1, GRAY);
 			DrawModel(pressurePlate, (Vector3){10.5, 0, -14}, 1, GRAY);
 			DrawModel(pressurePlate, (Vector3){14, 17, -14}, 1, GRAY);
