@@ -122,14 +122,17 @@ int main() {
 	cam.up = (Vector3){0, 1, 0};
 	cam.projection = CAMERA_PERSPECTIVE;
 
-	Texture2D checkerTex =  LoadTexture("assets/textures/checker.png");
-	Shader litShader = LoadShader("assets/shaders/basicLit.vs.glsl",
-			"assets/shaders/basicLit.fs.glsl");
-	litShader.locs[SHADER_LOC_MAP_EMISSION] = GetShaderLocation(litShader, "emitMap");
+	//Texture2D checkerTex =  LoadTexture("assets/textures/checker.png");
+	Shader litShader = LoadShader("assets/shaders/shadow.vs.glsl",
+			"assets/shaders/shadow.fs.glsl");
+	Vector3 sun = (Vector3){1, 1, -1};
+	SetShaderValue(litShader,GetShaderLocation(litShader, "sun"), &sun, SHADER_UNIFORM_VEC3);
+	//litShader.locs[SHADER_LOC_MAP_EMISSION] = GetShaderLocation(litShader, "emitMap");
 
 	Model level = LoadModel("assets/models/level_001.glb");
 	level.materials[0].shader = litShader;
-	level.materials[0].maps[MATERIAL_MAP_EMISSION].texture = checkerTex;
+	//level.materials[0].maps[MATERIAL_MAP_EMISSION].texture = checkerTex;
+	
 	Model door = LoadModelFromMesh(GenMeshCube(4, 4, 1));
 	Model pressurePlate = LoadModelFromMesh(GenMeshCube(1, 0.1, 1));
 	Model jumpPad = LoadModelFromMesh(GenMeshCube(1, 0.1, 1));
@@ -202,7 +205,7 @@ int main() {
 	UnloadModel(gun);
 	for(int i=0; i<6; i++) { UnloadModel(enemies[i].model); }
 	UnloadShader(litShader);
-	UnloadTexture(checkerTex);
+	//UnloadTexture(checkerTex);
 	CloseWindow();
 	return 0;
 }
