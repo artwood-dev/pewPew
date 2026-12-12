@@ -15,14 +15,17 @@ typedef struct {
 	float jumpSpeed;
 } Character;
 
+typedef struct Enemy Enemy;
 typedef struct {
 	Vector2 movementInput;
 	Vector2 lookInput;
 	void (*jump)(Character* player);
+	void (*shoot)(Character* player, Enemy* enemies[6]);
 } Controller;
 
 void UpdateLook(Character* character, Controller* controller, float deltaTime);
 void Jump(Character* player);
+void Shoot(Character* player, Enemy* enemies[6]);
 
 typedef struct {
 	int eventIndex;
@@ -41,13 +44,14 @@ void HandleEvents(EventHandler* events, Character* player, float deltaTime);
 
 void UpdateMovement(Character* character, Controller* controller, EventHandler* events, float deltaTime);
 
-void InputPolling(Controller* controller, Character* player, EventHandler* events, float deltaTime) {
+void InputPolling(Controller* controller, Character* player, EventHandler* events, Enemy* enemies[6], float deltaTime) {
 	if(events->eventIndex != 2 || !events->running) {
 		controller->movementInput.x = (IsKeyDown(KEY_D) - IsKeyDown(KEY_A));
 		controller->movementInput.y = (IsKeyDown(KEY_W) - IsKeyDown(KEY_S));
 		controller->lookInput = GetMouseDelta();
 
 		if(IsKeyPressed(KEY_SPACE)) { controller->jump(player); }
+		if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) { controller->shoot(player, enemies); }
 
 		UpdateMovement(player, controller, events, deltaTime);
 		UpdateLook(player, controller, deltaTime);
@@ -62,7 +66,7 @@ void TickCamera(Camera3D* cam, Character* player, EventHandler* events) {
 	}
 }
 
-typedef struct {
+typedef struct Enemy {
 	Model model;
 	Vector3 position;
 	Vector3 up;
@@ -111,6 +115,7 @@ int main() {
 
 	Controller playerController = {0};
 	playerController.jump = Jump;
+	playerController.shoot = Shoot;
 
 	Camera3D cam = {0};
 	cam.fovy = 60;
@@ -153,7 +158,12 @@ int main() {
 	DisableCursor();
 	while(!WindowShouldClose()) {
 		float deltaTime = GetFrameTime();
-		InputPolling(&playerController, &player, &events, deltaTime);
+		Enemy* enemyPointers[6];
+
+		for(int i = 0; i < 6; i++) {
+			enemyPointers[i] = &enemies[i];
+		}
+		InputPolling(&playerController, &player, &events, enemyPointers, deltaTime);
 		HandleEvents(&events, &player, deltaTime);
 		TickCamera(&cam, &player, &events);
 
@@ -326,6 +336,29 @@ void UpdateLook(Character* character, Controller* controller, float deltaTime) {
 
 void Jump(Character* player) {
 	player->velocity.y = player->jumpSpeed;
+}
+
+void Shoot(Character* player, Enemy* enemies[6]) {
+	for(int i = 0; i < 6; i++) {
+		Raycast headshot = RaycastSphere(
+				Vector3Add(player->position, (Vector3){0,player->height, 0}), 
+				player->lookDirection,
+				Vector3Add(enemies[i]->position, (Vector3){0, 1.7, 0}), 
+				0.3);
+		Raycast bodyshot =  RaycastCapsule(
+				Vector3Add(player->position, (Vector3){0,player->height, 0}), 
+				player->lookDirection, 
+				Vector3Add(enemies[i]->position, (Vector3){0, 0.3, 0}), 
+				Vector3Add(enemies[i]->position, (Vector3){0, 1, 0}), 
+				0.3);
+
+		if(headshot.hit) {
+			enemies[i]->tipVelocity = (Vector3){-headshot.normal.x*5, 0, -headshot.normal.z*5};
+		}
+		else if(bodyshot.hit) {
+			enemies[i]->tipVelocity = (Vector3){-bodyshot.normal.x*2, 0, -bodyshot.normal.z*2};
+		}
+	}
 }
 
 void levelFloor(Character* player, float height, float tolerance, Vector2 start, Vector2 end) {
