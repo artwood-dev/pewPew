@@ -63,9 +63,29 @@ void TickCamera(Camera3D* cam, Character* player, EventHandler* events) {
 }
 
 typedef struct {
+	Model model;
 	Vector3 position;
 	Vector3 up;
+	Vector3 tipVelocity;
+	float stiffness;
+	float damping;
 } Enemy;
+void DrawEnemy(Enemy* enemy, EventHandler* events, float deltaTime) {
+	Vector3 force = Vector3Scale((Vector3){enemy->up.x, 0, enemy->up.z},-1 * enemy->stiffness);
+	enemy->tipVelocity = Vector3Add(enemy->tipVelocity,Vector3Scale(force, deltaTime));
+	enemy->tipVelocity = Vector3Scale(enemy->tipVelocity, expf(-enemy->damping * deltaTime));
+	enemy->up = Vector3Add(enemy->up,Vector3Scale(enemy->tipVelocity, deltaTime));
+
+	Vector3 axis;
+	float angle;
+	Quaternion q = QuaternionFromVector3ToVector3(
+			(Vector3){0, 1, 0},
+			Vector3Normalize(enemy->up)
+			);
+	QuaternionToAxisAngle(q, &axis, &angle);
+	DrawModelEx(enemy->model, Vector3Add(enemy->position, (Vector3){0,events->enemyAltitude,0}), axis,
+			angle*RAD2DEG, (Vector3){1,1,1}, WHITE);
+}
 
 typedef struct {
 	bool hit;
@@ -111,8 +131,6 @@ int main() {
 
 	Model gun = LoadModel("assets/models/gun.glb");
 
-	Model enemy = LoadModel("assets/models/enemy.glb");
-
 	EventHandler events = {0};
 	events.mainCam = &cam;
 	events.jumpPad = false;
@@ -124,12 +142,12 @@ int main() {
 	events.enemyAltitude = -2;
 
 	Enemy enemies[6] = {
-		{(Vector3){20, 2, 5},(Vector3){0,1,0}},
-		{(Vector3){-20, 2, 22},(Vector3){0,1,0}},
-		{(Vector3){22, 3, 12.5},(Vector3){0,1,0}},
-		{(Vector3){-22, 3, 15.5},(Vector3){0,1,0}},
-		{(Vector3){-20, 0, -20},(Vector3){0,1,0}},
-		{(Vector3){20, 0, -8},(Vector3){0,1,0}}
+		{LoadModel("assets/models/enemy.glb"), (Vector3){20, 2, 5}, (Vector3){0,1,0}, (Vector3){0}, 10, 5},
+		{LoadModel("assets/models/enemy.glb"), (Vector3){-20, 2, 22}, (Vector3){0,1,0}, (Vector3){0}, 10, 5},
+		{LoadModel("assets/models/enemy.glb"), (Vector3){22, 3, 12.5}, (Vector3){0,1,0}, (Vector3){0}, 10, 5},
+		{LoadModel("assets/models/enemy.glb"), (Vector3){-22, 3, 15.5}, (Vector3){0,1,0}, (Vector3){0}, 10, 5},
+		{LoadModel("assets/models/enemy.glb"), (Vector3){-20, 0, -20}, (Vector3){0,1,0}, (Vector3){0}, 10, 5},
+		{LoadModel("assets/models/enemy.glb"), (Vector3){20, 0, -8}, (Vector3){0,1,0}, (Vector3){0}, 10, 5}
 	};
 
 	DisableCursor();
@@ -161,14 +179,7 @@ int main() {
 			DrawModel(gun, (Vector3){0}, 1, WHITE);
 
 			for(int i=0; i<6; i++) {
-				DrawModel(
-						enemy,
-						Vector3Add(
-							enemies[i].position,
-							(Vector3){0, events.enemyAltitude, 0}
-							), 
-						1, PINK
-						);
+				DrawEnemy(&enemies[i], &events, deltaTime);
 			}
 
 		EndMode3D();
@@ -179,7 +190,7 @@ int main() {
 	UnloadModel(level);
 	UnloadModel(door);
 	UnloadModel(gun);
-	UnloadModel(enemy);
+	for(int i=0; i<6; i++) { UnloadModel(enemies[i].model); }
 	UnloadShader(litShader);
 	UnloadTexture(checkerTex);
 	CloseWindow();
