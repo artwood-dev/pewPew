@@ -6,6 +6,8 @@ uniform vec3 sun;
 
 out vec4 finalColor;
 
+const float SHADOW_EPS = 0.1;
+
 bool ShadowCasterPlaneX(vec3 center, vec2 dimensions) {
 	float t = (center.x - fragPosition.x) / sun.x;
 	vec3 p = fragPosition + t * sun;
@@ -32,12 +34,120 @@ bool ShadowCasterPlaneZ(vec3 center, vec2 dimensions) {
 	   ) { return true; }
 	else return false;
 }
+bool ShadowCasterSphere(vec3 center, float radius) {
+	vec3 o = fragPosition - center;
+	float a = dot(sun, sun);
+	float b = dot(o, sun);
+	float c = dot(o, o) - radius * radius;
+	float disc = b * b - a * c;
+
+	if (disc < 0.0) return false;
+
+	// The far hit is enough: if it's behind us, the near one is too
+	float t = (-b + sqrt(disc)) / a;
+	return t > SHADOW_EPS;
+}
+
+bool ShadowCasterCylinder(vec3 center, float height, float radius) {
+	vec3 o = fragPosition - center;
+	float halfH = height / 2.0;
+
+	// Curved side: ray vs. circle in the XZ plane
+	float a = dot(sun.xz, sun.xz);
+	if (a > 1e-8) {
+		float b = dot(o.xz, sun.xz);
+		float c = dot(o.xz, o.xz) - radius * radius;
+		float disc = b * b - a * c;
+
+		if (disc < 0.0) return false; // misses the infinite cylinder, so misses the caps too
+
+		float s = sqrt(disc);
+		float t0 = (-b - s) / a;
+		float t1 = (-b + s) / a;
+
+		if (t0 > SHADOW_EPS && abs(o.y + t0 * sun.y) <= halfH) return true;
+		if (t1 > SHADOW_EPS && abs(o.y + t1 * sun.y) <= halfH) return true;
+	}
+
+	// Top and bottom caps
+	if (abs(sun.y) > 1e-8) {
+		float tTop = (halfH - o.y) / sun.y;
+		float tBottom = (-halfH - o.y) / sun.y;
+		vec2 pTop = o.xz + tTop * sun.xz;
+		vec2 pBottom = o.xz + tBottom * sun.xz;
+
+		if (tTop > SHADOW_EPS && dot(pTop, pTop) <= radius * radius) return true;
+		if (tBottom > SHADOW_EPS && dot(pBottom, pBottom) <= radius * radius) return true;
+	}
+
+	return false;
+}
+bool ShadowCasterCapsule(vec3 centerA, vec3 centerB, float radius) {
+	// Rounded ends
+	if (ShadowCasterSphere(centerA, radius)) return true;
+	if (ShadowCasterSphere(centerB, radius)) return true;
+
+	vec3 axis = centerB - centerA;
+	float len2 = dot(axis, axis);
+	if (len2 < 1e-8) return false; // the capsule is just a sphere
+
+	// Remove the axis component, leaving a 2D ray vs. circle problem
+	vec3 o = fragPosition - centerA;
+	float oAlong = dot(o, axis) / len2;
+	float dAlong = dot(sun, axis) / len2;
+	vec3 oPerp = o - oAlong * axis;
+	vec3 dPerp = sun - dAlong * axis;
+
+	float a = dot(dPerp, dPerp);
+	if (a < 1e-8) return false; // ray parallel to axis: the spheres cover it
+
+	float b = dot(oPerp, dPerp);
+	float c = dot(oPerp, oPerp) - radius * radius;
+	float disc = b * b - a * c;
+	if (disc < 0.0) return false;
+
+	float s = sqrt(disc);
+	float t0 = (-b - s) / a;
+	float t1 = (-b + s) / a;
+
+	// A side hit only counts if it lies between the two centers (0 to 1)
+	float h0 = oAlong + t0 * dAlong;
+	float h1 = oAlong + t1 * dAlong;
+
+	return (t0 > SHADOW_EPS && h0 >= 0.0 && h0 <= 1.0) ||
+		(t1 > SHADOW_EPS && h1 >= 0.0 && h1 <= 1.0);
+}
+
+bool ShadowCasterTriangle(vec3 position, float height, float len) {
+	float t = (position.z - fragPosition.z) / sun.z;
+	if (t <= 0) return false;
+
+	vec3 p = fragPosition + t * sun;
+
+	// Hit point as a fraction of each leg
+	float u = (p.x - position.x) / len;
+	float v = (p.y - position.y) / height;
+
+	// Inside both legs and below the hypotenuse
+	return u >= 0.0 && v >= 0.0 && u + v <= 1.0;
+}
 
 void main() {
-	vec3 col = fragPosition;
-	if (ShadowCasterPlaneX(vec3(25, 2.5, 0), vec2(50, 5))) col *= 0.0;
-	if (ShadowCasterPlaneZ(vec3(0, 2.5, -25), vec2(50, 5))) col *= 0.0;
+	vec3 col = vec3(5,5,5);
+	//vec3 col = fragPosition;
+	bool shadow = false;
+	if (ShadowCasterPlaneX(vec3(25, 2.5, 0), vec2(50, 5))) shadow = true;
+	if (ShadowCasterPlaneZ(vec3(0, 2.5, -25), vec2(50, 5))) shadow = true;
+	if (ShadowCasterPlaneX(vec3(0, 2.5, -12.5), vec2(25, 5))) shadow = true;
+	if (ShadowCasterPlaneZ(vec3(12.5, 2.5, 0), vec2(25, 5))) shadow = true;
+	if (ShadowCasterPlaneZ(vec3(10, 1.5, 15.5), vec2(30, 3))) shadow = true;
+	if (ShadowCasterPlaneZ(vec3(-15, 1.5, 18.5), vec2(20, 3))) shadow = true;
+	if (ShadowCasterCylinder(vec3(20,0,5), 2, 2.1)) shadow = true;
+	if (ShadowCasterCylinder(vec3(-20,0,22), 2, 2.1)) shadow = true;
+	if (ShadowCasterCylinder(vec3(14,0,-14), 17, 2)) shadow = true;
+	if(ShadowCasterTriangle(vec3(-5,0,18.5), 3, 15)) shadow = true;
 
+	if(shadow) col *= 0.1;
 	col = col / (col + 1.0);
 	finalColor = vec4(col, 1.0);
 }
