@@ -167,6 +167,22 @@ int main() {
 			enemyPointers[i] = &enemies[i];
 		}
 		InputPolling(&playerController, &player, &events, enemyPointers, deltaTime);
+		for(int i = 0; i < 6; i++) {
+			Vector3 position = Vector3Add(enemies[i].position, (Vector3){0,events.enemyAltitude,0});
+			Vector3 up = enemies[i].up;
+			SetShaderValue(
+					litShader,
+					GetShaderLocation(litShader, TextFormat("enemies[%i].position", i)),
+					&position,
+					SHADER_UNIFORM_VEC3
+					);
+			SetShaderValue(
+					litShader,
+					GetShaderLocation(litShader, TextFormat("enemies[%i].up", i)),
+					&up,
+					SHADER_UNIFORM_VEC3
+					);
+		}
 		HandleEvents(&events, &player, deltaTime);
 		TickCamera(&cam, &player, &events);
 

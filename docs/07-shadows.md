@@ -46,3 +46,55 @@ bool ShadowCasterPlaneX(vec3 center, vec2 dimensions) {
         ) { return true; }
 }
 ```
+Similar functions were written for capsules, cylinders, right triangles, etc.
+In the main, they were implemented to add static shadows.
+```glsl
+void main() {
+	vec3 col = vec3(5,5,5);
+	bool shadow = false;
+	if(ShadowCasterPlaneX(vec3(25, 2.5, 0), vec2(50, 5))) shadow = true;
+	if(ShadowCasterPlaneZ(vec3(0, 2.5, -25), vec2(50, 5))) shadow = true;
+	if(ShadowCasterPlaneX(vec3(0, 2.5, -12.5), vec2(25, 5))) shadow = true;
+	if(ShadowCasterPlaneZ(vec3(12.5, 2.5, 0), vec2(25, 5))) shadow = true;
+	if(ShadowCasterPlaneZ(vec3(10, 1.5, 15.5), vec2(30, 3))) shadow = true;
+	if(ShadowCasterPlaneZ(vec3(-15, 1.5, 18.5), vec2(20, 3))) shadow = true;
+	if(ShadowCasterCylinder(vec3(20,0,5), 2, 2.1)) shadow = true;
+	if(ShadowCasterCylinder(vec3(-20,0,22), 2, 2.1)) shadow = true;
+	if(ShadowCasterCylinder(vec3(14,0,-14), 17, 2)) shadow = true;
+	if(ShadowCasterTriangle(vec3(-5,0,18.5), 3, 15)) shadow = true;
+
+	if(shadow) col *= 0.1;
+	col = col / (col + 1.0);
+	finalColor = vec4(col, 1.0);
+}
+```
+The enemies move. They appear from the ground and react physically to gunshots, they need dynamic shadows.
+Since the enemies are just a capsule and a sphere, the shadow can easily be calculated.
+```glsl
+struct Enemy {
+	vec3 position;
+	vec3 up;
+};
+
+uniform Enemy enemies[6];
+```
+The `enemies[i].position`s and `enemies[i].up`s will be given by `main.c`.
+I added the following in the main while loop right after InputPolling
+```glsl
+		for(int i = 0; i < 6; i++) {
+			Vector3 position = Vector3Add(enemies[i].position, (Vector3){0,events.enemyAltitude,0});
+			Vector3 up = enemies[i].up;
+			SetShaderValue(
+					litShader,
+					GetShaderLocation(litShader, TextFormat("enemies[%i].position", i)),
+					&position,
+					SHADER_UNIFORM_VEC3
+					);
+			SetShaderValue(
+					litShader,
+					GetShaderLocation(litShader, TextFormat("enemies[%i].up", i)),
+					&up,
+					SHADER_UNIFORM_VEC3
+					);
+		}
+```

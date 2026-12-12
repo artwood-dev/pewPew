@@ -2,6 +2,12 @@
 
 in vec3 fragPosition;
 
+struct Enemy {
+	vec3 position;
+	vec3 up;
+};
+
+uniform Enemy enemies[6];
 uniform vec3 sun;
 
 out vec4 finalColor;
@@ -136,16 +142,28 @@ void main() {
 	vec3 col = vec3(5,5,5);
 	//vec3 col = fragPosition;
 	bool shadow = false;
-	if (ShadowCasterPlaneX(vec3(25, 2.5, 0), vec2(50, 5))) shadow = true;
-	if (ShadowCasterPlaneZ(vec3(0, 2.5, -25), vec2(50, 5))) shadow = true;
-	if (ShadowCasterPlaneX(vec3(0, 2.5, -12.5), vec2(25, 5))) shadow = true;
-	if (ShadowCasterPlaneZ(vec3(12.5, 2.5, 0), vec2(25, 5))) shadow = true;
-	if (ShadowCasterPlaneZ(vec3(10, 1.5, 15.5), vec2(30, 3))) shadow = true;
-	if (ShadowCasterPlaneZ(vec3(-15, 1.5, 18.5), vec2(20, 3))) shadow = true;
-	if (ShadowCasterCylinder(vec3(20,0,5), 2, 2.1)) shadow = true;
-	if (ShadowCasterCylinder(vec3(-20,0,22), 2, 2.1)) shadow = true;
-	if (ShadowCasterCylinder(vec3(14,0,-14), 17, 2)) shadow = true;
+	if(ShadowCasterPlaneX(vec3(25, 2.5, 0), vec2(50, 5))) shadow = true;
+	if(ShadowCasterPlaneZ(vec3(0, 2.5, -25), vec2(50, 5))) shadow = true;
+	if(ShadowCasterPlaneX(vec3(0, 2.5, -12.5), vec2(25, 5))) shadow = true;
+	if(ShadowCasterPlaneZ(vec3(12.5, 2.5, 0), vec2(25, 5))) shadow = true;
+	if(ShadowCasterPlaneZ(vec3(10, 1.5, 15.5), vec2(30, 3))) shadow = true;
+	if(ShadowCasterPlaneZ(vec3(-15, 1.5, 18.5), vec2(20, 3))) shadow = true;
+	if(ShadowCasterCylinder(vec3(20,0,5), 2, 2.1)) shadow = true;
+	if(ShadowCasterCylinder(vec3(-20,0,22), 2, 2.1)) shadow = true;
+	if(ShadowCasterCylinder(vec3(14,0,-14), 17, 2)) shadow = true;
 	if(ShadowCasterTriangle(vec3(-5,0,18.5), 3, 15)) shadow = true;
+
+	for(int i = 0; i < 6; i++) {
+		if(ShadowCasterCapsule(
+					enemies[i].position + 0.3*normalize(enemies[i].up), 
+					enemies[i].position + normalize(enemies[i].up), 
+					0.3
+				       )
+		  ) { shadow = true; }
+		if(ShadowCasterSphere(enemies[i].position + 1.7*normalize(enemies[i].up),0.3)) {
+			shadow = true;
+		}
+	}
 
 	if(shadow) col *= 0.1;
 	col = col / (col + 1.0);
