@@ -1,5 +1,6 @@
 #include <raylib.h>
 #include <raymath.h>
+#include <rlgl.h>
 
 #define GRAVITY 9.81
 
@@ -99,6 +100,8 @@ typedef struct {
 Raycast RaycastSphere(Vector3 origin, Vector3 direction, Vector3 center, float radius);
 Raycast RaycastCapsule(Vector3 origin, Vector3 direction, Vector3 A, Vector3 B, float radius);
 
+static TextureCubemap GenTextureCubemap(Shader shader, Texture2D panorama, int size, int format);
+
 int main() {
 	SetConfigFlags(FLAG_MSAA_4X_HINT);
 	InitWindow(1280, 720, "FPS2");
@@ -158,6 +161,11 @@ int main() {
 		{LoadModel("assets/models/enemy.glb"), (Vector3){20, 0, -8}, (Vector3){0,1,0}, (Vector3){0}, 10, 5}
 	};
 
+	Model skybox = LoadModelFromMesh(GenMeshSphere(100.0f, 64, 64));
+	skybox.materials[0].shader = LoadShader("assets/shaders/skybox.vs.glsl","assets/shaders/skybox.fs.glsl");
+	SetShaderValue(skybox.materials[0].shader, GetShaderLocation(skybox.materials[0].shader, "viewPos"),&cam.position, SHADER_UNIFORM_VEC3);
+	SetShaderValue(skybox.materials[0].shader, GetShaderLocation(skybox.materials[0].shader, "sun"),&sun, SHADER_UNIFORM_VEC3);
+
 	DisableCursor();
 	while(!WindowShouldClose()) {
 		float deltaTime = GetFrameTime();
@@ -188,8 +196,11 @@ int main() {
 
 		BeginDrawing();
 		BeginMode3D(cam);
-
-			ClearBackground(BLACK);
+		
+		ClearBackground(BLACK);
+		rlDisableBackfaceCulling();
+		DrawModel(skybox, (Vector3){0}, 1.0f, WHITE);
+		rlEnableBackfaceCulling();
 
 			DrawModel(level, (Vector3){0}, 1, RED);
 			DrawModel(pressurePlate, (Vector3){13.5, 0, 1.5}, 1, GRAY);
@@ -220,6 +231,7 @@ int main() {
 	UnloadModel(door);
 	UnloadModel(gun);
 	for(int i=0; i<6; i++) { UnloadModel(enemies[i].model); }
+	UnloadModel(skybox);
 	UnloadShader(litShader);
 	//UnloadTexture(checkerTex);
 	CloseWindow();
