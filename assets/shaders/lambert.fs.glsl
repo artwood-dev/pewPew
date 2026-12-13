@@ -213,11 +213,6 @@ vec3 reflections() {
 	sky += vec3(1,1,1) * pow((1-uv.y),16);
 	col += sky * pow(uv.y,0.5);
 	if(shadows(fragPosition) || NDotL() == 0) col = vec3(0,0,0);
-	//Floor Reflections
-
-	//Wall Reflections
-
-	return col;
 }
 
 float fresnel() {
