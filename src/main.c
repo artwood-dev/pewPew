@@ -68,14 +68,13 @@ void TickCamera(Camera3D* cam, Character* player, EventHandler* events) {
 }
 
 typedef struct Enemy {
-	Model model;
 	Vector3 position;
 	Vector3 up;
 	Vector3 tipVelocity;
 	float stiffness;
 	float damping;
 } Enemy;
-void DrawEnemy(Enemy* enemy, EventHandler* events, float deltaTime) {
+void DrawEnemy(Enemy* enemy, EventHandler* events, Model* enemyModel, float deltaTime) {
 	Vector3 force = Vector3Scale((Vector3){enemy->up.x, 0, enemy->up.z},-1 * enemy->stiffness);
 	enemy->tipVelocity = Vector3Add(enemy->tipVelocity,Vector3Scale(force, deltaTime));
 	enemy->tipVelocity = Vector3Scale(enemy->tipVelocity, expf(-enemy->damping * deltaTime));
@@ -88,8 +87,8 @@ void DrawEnemy(Enemy* enemy, EventHandler* events, float deltaTime) {
 			Vector3Normalize(enemy->up)
 			);
 	QuaternionToAxisAngle(q, &axis, &angle);
-	DrawModelEx(enemy->model, Vector3Add(enemy->position, (Vector3){0,events->enemyAltitude,0}), axis,
-			angle*RAD2DEG, (Vector3){1,1,1}, WHITE);
+	DrawModelEx(*enemyModel, Vector3Add(enemy->position, (Vector3){0,events->enemyAltitude,0}), axis,
+			angle*RAD2DEG, (Vector3){1,1,1}, (Color){255,140,0,255});
 }
 
 typedef struct {
@@ -125,22 +124,26 @@ int main() {
 	cam.up = (Vector3){0, 1, 0};
 	cam.projection = CAMERA_PERSPECTIVE;
 
-	//Texture2D checkerTex =  LoadTexture("assets/textures/checker.png");
+	Texture2D checkerTex =  LoadTexture("assets/textures/checker.png");
 	Shader litShader = LoadShader("assets/shaders/lambert.vs.glsl",
 			"assets/shaders/lambert.fs.glsl");
 	Vector3 sun = (Vector3){0.6124f, 0.5000f, -0.6124f};
 	SetShaderValue(litShader,GetShaderLocation(litShader, "sun"), &sun, SHADER_UNIFORM_VEC3);
-	//litShader.locs[SHADER_LOC_MAP_EMISSION] = GetShaderLocation(litShader, "emitMap");
+	litShader.locs[SHADER_LOC_MAP_ALBEDO] = GetShaderLocation(litShader, "albedoMap");
 
 	Model level = LoadModel("assets/models/level_001.glb");
 	level.materials[0].shader = litShader;
-	//level.materials[0].maps[MATERIAL_MAP_EMISSION].texture = checkerTex;
+	level.materials[0].maps[MATERIAL_MAP_ALBEDO].texture = checkerTex;
 	
 	Model door = LoadModelFromMesh(GenMeshCube(4, 4, 1));
+	door.materials[0].shader = litShader;
 	Model pressurePlate = LoadModelFromMesh(GenMeshCube(1, 0.1, 1));
 	Model jumpPad = LoadModelFromMesh(GenMeshCube(1, 0.1, 1));
 
 	Model gun = LoadModel("assets/models/gun.glb");
+	gun.materials[0].shader = litShader;
+	Model enemyModel = LoadModel("assets/models/enemy.glb");
+	enemyModel.materials[0].shader = litShader;
 
 	EventHandler events = {0};
 	events.mainCam = &cam;
@@ -153,12 +156,12 @@ int main() {
 	events.enemyAltitude = -2;
 
 	Enemy enemies[6] = {
-		{LoadModel("assets/models/enemy.glb"), (Vector3){20, 2, 5}, (Vector3){0,1,0}, (Vector3){0}, 10, 5},
-		{LoadModel("assets/models/enemy.glb"), (Vector3){-20, 2, 22}, (Vector3){0,1,0}, (Vector3){0}, 10, 5},
-		{LoadModel("assets/models/enemy.glb"), (Vector3){22, 3, 12.5}, (Vector3){0,1,0}, (Vector3){0}, 10, 5},
-		{LoadModel("assets/models/enemy.glb"), (Vector3){-22, 3, 15.5}, (Vector3){0,1,0}, (Vector3){0}, 10, 5},
-		{LoadModel("assets/models/enemy.glb"), (Vector3){-20, 0, -20}, (Vector3){0,1,0}, (Vector3){0}, 10, 5},
-		{LoadModel("assets/models/enemy.glb"), (Vector3){20, 0, -8}, (Vector3){0,1,0}, (Vector3){0}, 10, 5}
+		{(Vector3){20, 2, 5}, (Vector3){0,1,0}, (Vector3){0}, 10, 5},
+		{(Vector3){-20, 2, 22}, (Vector3){0,1,0}, (Vector3){0}, 10, 5},
+		{(Vector3){22, 3, 12.5}, (Vector3){0,1,0}, (Vector3){0}, 10, 5},
+		{(Vector3){-22, 3, 15.5}, (Vector3){0,1,0}, (Vector3){0}, 10, 5},
+		{(Vector3){-20, 0, -20}, (Vector3){0,1,0}, (Vector3){0}, 10, 5},
+		{(Vector3){20, 0, -8}, (Vector3){0,1,0}, (Vector3){0}, 10, 5}
 	};
 
 	Model skybox = LoadModelFromMesh(GenMeshSphere(100.0f, 64, 64));
@@ -202,7 +205,10 @@ int main() {
 		DrawModel(skybox, (Vector3){0}, 1.0f, WHITE);
 		rlEnableBackfaceCulling();
 
-			DrawModel(level, (Vector3){0}, 1, RED);
+			SetShaderValue(litShader,GetShaderLocation(litShader, "viewPos"), &cam.position, SHADER_UNIFORM_VEC3);
+
+
+			DrawModel(level, (Vector3){0}, 1, WHITE);
 			DrawModel(pressurePlate, (Vector3){13.5, 0, 1.5}, 1, GRAY);
 			DrawModel(pressurePlate, (Vector3){10.5, 0, -14}, 1, GRAY);
 			DrawModel(pressurePlate, (Vector3){14, 17, -14}, 1, GRAY);
@@ -219,7 +225,7 @@ int main() {
 			DrawModel(gun, (Vector3){0}, 1, WHITE);
 
 			for(int i=0; i<6; i++) {
-				DrawEnemy(&enemies[i], &events, deltaTime);
+				DrawEnemy(&enemies[i], &events, &enemyModel, deltaTime);
 			}
 
 		EndMode3D();
@@ -230,10 +236,10 @@ int main() {
 	UnloadModel(level);
 	UnloadModel(door);
 	UnloadModel(gun);
-	for(int i=0; i<6; i++) { UnloadModel(enemies[i].model); }
+	UnloadModel(enemyModel);
 	UnloadModel(skybox);
 	UnloadShader(litShader);
-	//UnloadTexture(checkerTex);
+	UnloadTexture(checkerTex);
 	CloseWindow();
 	return 0;
 }

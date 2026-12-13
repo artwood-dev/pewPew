@@ -11,6 +11,9 @@ struct Enemy {
 
 uniform Enemy enemies[6];
 uniform vec3 sun;
+uniform vec3 viewPos;
+uniform sampler2D albedoMap;
+uniform vec4 colDiffuse;
 
 out vec4 finalColor;
 
@@ -140,35 +143,66 @@ bool ShadowCasterTriangle(vec3 position, float height, float len) {
 	return u >= 0.0 && v >= 0.0 && u + v <= 1.0;
 }
 
+vec3 Diffuse() {
+	return (colDiffuse * texture(albedoMap, uvCoord)).rgb;
+}
+vec3 Specular() {
+	vec3 viewDir = -normalize(fragPosition - viewPos);
+	vec3 halfway = normalize(sun + viewDir);
+	vec3 col = vec3(1,1,1) * pow(max(dot(halfway, fragNormal),0), colDiffuse.a*255) ;
+	return col;
+}
+float NDotL() {
+	return max(dot(fragNormal, sun),0);
+}
+vec3 BlinnPhong() {
+	return (Diffuse() + Specular()) * NDotL();
+}
+
+float halfLambert(vec3 lightDirection) {
+	return max((dot(normalize(fragNormal), normalize(lightDirection)) + 1.0) * 0.5, 0.0);
+}
+vec3 GlobalIllumination(vec3 topSkyColor, vec3 groundColor, vec3 horizonColor, vec3 sunDirection) {
+	vec3 col = vec3(0,0,0);
+	col += topSkyColor * halfLambert(sunDirection);
+	col += horizonColor * halfLambert(-sunDirection) * 
+		min(fragPosition.y,1) * 0.2;
+	col += groundColor * halfLambert(vec3(0,-1,0)) * 
+		max((1-fragPosition.y),0) * 0.2;
+	col *= colDiffuse.rgb * texture(albedoMap, uvCoord).rgb;
+	return col;
+}
+
 void main() {
-	float col = 5;
-	//vec3 col = fragPosition;
 	bool shadow = false;
-	if(ShadowCasterPlaneX(vec3(25, 2.5, 0), vec2(50, 5))) shadow = true;
-	if(ShadowCasterPlaneZ(vec3(0, 2.5, -25), vec2(50, 5))) shadow = true;
-	if(ShadowCasterPlaneX(vec3(0, 2.5, -12.5), vec2(25, 5))) shadow = true;
-	if(ShadowCasterPlaneZ(vec3(12.5, 2.5, 0), vec2(25, 5))) shadow = true;
-	if(ShadowCasterPlaneZ(vec3(10, 1.5, 15.5), vec2(30, 3))) shadow = true;
-	if(ShadowCasterPlaneZ(vec3(-15, 1.5, 18.5), vec2(20, 3))) shadow = true;
-	if(ShadowCasterCylinder(vec3(20,0,5), 2, 2.1)) shadow = true;
-	if(ShadowCasterCylinder(vec3(-20,0,22), 2, 2.1)) shadow = true;
-	if(ShadowCasterCylinder(vec3(14,0,-14), 17, 2)) shadow = true;
-	if(ShadowCasterTriangle(vec3(-5,0,18.5), 3, 15)) shadow = true;
+		if(ShadowCasterPlaneX(vec3(25, 2.5, 0), vec2(50, 5))) shadow = true;
+		if(ShadowCasterPlaneZ(vec3(0, 2.5, -25), vec2(50, 5))) shadow = true;
+		if(ShadowCasterPlaneX(vec3(0, 2.5, -12.5), vec2(25, 5))) shadow = true;
+		if(ShadowCasterPlaneZ(vec3(12.5, 2.5, 0), vec2(25, 5))) shadow = true;
+		if(ShadowCasterPlaneZ(vec3(10, 1.5, 15.5), vec2(30, 3))) shadow = true;
+		if(ShadowCasterPlaneZ(vec3(-15, 1.5, 18.5), vec2(20, 3))) shadow = true;
+		if(ShadowCasterCylinder(vec3(20,0,5), 2, 2.1)) shadow = true;
+		if(ShadowCasterCylinder(vec3(-20,0,22), 2, 2.1)) shadow = true;
+		if(ShadowCasterCylinder(vec3(14,0,-14), 17, 2)) shadow = true;
+		if(ShadowCasterTriangle(vec3(-5,0,18.5), 3, 15)) shadow = true;
 
-	for(int i = 0; i < 6; i++) {
-		if(ShadowCasterCapsule(
-					enemies[i].position + 0.3*normalize(enemies[i].up), 
-					enemies[i].position + normalize(enemies[i].up), 
-					0.3
-				       )
-		  ) { shadow = true; }
-		if(ShadowCasterSphere(enemies[i].position + 1.7*normalize(enemies[i].up),0.3)) {
-			shadow = true;
+		for(int i = 0; i < 6; i++) {
+			if(ShadowCasterCapsule(
+						enemies[i].position + 0.3*normalize(enemies[i].up), 
+						enemies[i].position + normalize(enemies[i].up), 
+						0.3
+					       )
+			  ) { shadow = true; }
+			if(ShadowCasterSphere(enemies[i].position + 1.7*normalize(enemies[i].up),0.3)) {
+				shadow = true;
+			}
 		}
-	}
 
-	col = max(dot(fragNormal, sun), 0);
-	if(shadow) col = 0;
-	col = col / (col + 1.0);
-	finalColor = vec4(col, col, col,1);
+	vec3 col = BlinnPhong();
+	if(shadow) col *= 0;
+	col += GlobalIllumination(vec3(0.529, 0.808, 0.922), vec3(0.5,0.5,0.5), vec3(1,1,1), sun);
+
+	//tonemapping
+	col = col/(col+1);
+	finalColor = vec4(col,1);
 }

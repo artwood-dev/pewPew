@@ -17,9 +17,11 @@ void main() {
 	uv.y = asin(clamp(viewDir.y, 0.0, 1.0)) / (PI * 0.5);
 
 	vec3 col = vec3(0.529,0.809,0.922);
-	col += vec3(1,1,1) * pow((1-uv.y),5);
+	col += vec3(1,1,1) * pow((1-uv.y),16);
 
 	col += vec3(1,1,1) * pow(max(dot(viewDir,sun),0),128);
 
+	//tonemapping
+	col = col/(col + 1);
 	finalColor = vec4(col,1);
 }
