@@ -144,36 +144,6 @@ bool ShadowCasterTriangle(vec3 position, float height, float len, vec3 pos) {
 	return u >= 0.0 && v >= 0.0 && u + v <= 1.0;
 }
 
-vec3 Diffuse() {
-	return (colDiffuse * texture(albedoMap, uvCoord)).rgb;
-}
-vec3 Specular() {
-	vec3 viewDir = -normalize(fragPosition - viewPos);
-	vec3 halfway = normalize(sun + viewDir);
-	vec3 col = vec3(1,1,1) * pow(max(dot(halfway, fragNormal),0), colDiffuse.a*255) ;
-	return col;
-}
-float NDotL() {
-	return max(dot(fragNormal, sun),0);
-}
-vec3 BlinnPhong() {
-	return (Diffuse() + Specular()) * NDotL();
-}
-
-float halfLambert(vec3 lightDirection) {
-	return max((dot(normalize(fragNormal), normalize(lightDirection)) + 1.0) * 0.5, 0.0);
-}
-vec3 GlobalIllumination(vec3 topSkyColor, vec3 groundColor, vec3 horizonColor, vec3 sunDirection) {
-	vec3 col = vec3(0,0,0);
-	col += topSkyColor * halfLambert(sunDirection);
-	col += horizonColor * halfLambert(-sunDirection) * 
-		min(fragPosition.y,1) * 0.2;
-	col += groundColor * halfLambert(vec3(0,-1,0)) * 
-		max((1-fragPosition.y),0) * 0.2;
-	col *= colDiffuse.rgb * texture(albedoMap, uvCoord).rgb;
-	return col;
-}
-
 bool shadows(vec3 pos) {
 	bool shadow = false;
 		if(ShadowCasterPlaneX(vec3(25, 2.5, 0), vec2(50, 5), pos)) shadow = true;
@@ -201,6 +171,35 @@ bool shadows(vec3 pos) {
 		return shadow;
 }
 
+vec3 Diffuse() {
+	return (colDiffuse * texture(albedoMap, uvCoord)).rgb;
+}
+vec3 Specular() {
+	vec3 viewDir = -normalize(fragPosition - viewPos);
+	vec3 halfway = normalize(sun + viewDir);
+	vec3 col = vec3(1,1,1) * pow(max(dot(halfway, fragNormal),0), colDiffuse.a*255) ;
+	return col;
+}
+float NDotL() {
+	return max(dot(fragNormal, sun),0);
+}
+vec3 BlinnPhong() {
+	return (Diffuse() + Specular()) * NDotL();
+}
+
+float halfLambert(vec3 lightDirection) {
+	return max((dot(normalize(fragNormal), normalize(lightDirection)) + 1.0) * 0.5, 0.0);
+}
+vec3 GlobalIllumination(vec3 topSkyColor, vec3 groundColor, vec3 horizonColor, vec3 sunDirection) {
+	vec3 col = vec3(0,0,0);
+	col += topSkyColor * halfLambert(sunDirection);
+	col += horizonColor * halfLambert(-sunDirection) * min(fragPosition.y,1) * 0.5;
+	col += groundColor * halfLambert(vec3(0,-1,0)) * max((1-fragPosition.y),0);
+
+	col *= colDiffuse.rgb * texture(albedoMap, uvCoord).rgb;
+	return col;
+}
+
 vec3 reflections() {
 	vec3 col = vec3(0,0,0);
 	//Sky Reflections
@@ -213,6 +212,8 @@ vec3 reflections() {
 	sky += vec3(1,1,1) * pow((1-uv.y),16);
 	col += sky * pow(uv.y,0.5);
 	if(shadows(fragPosition) || NDotL() == 0) col = vec3(0,0,0);
+
+	return col;
 }
 
 float fresnel() {
